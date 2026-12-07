@@ -5,17 +5,17 @@ import { relativeTime } from "./lib/format";
 import { DEFAULT_LOOKBACK_DAYS } from "./types";
 import Setup from "./views/Setup";
 import TabBar from "./components/TabBar";
-import Board from "./views/Board";
+import Summary from "./views/Summary";
 import Feed from "./views/Feed";
 import Metrics from "./views/Metrics";
 import Evolution from "./views/Evolution";
 import ErrorBoundary from "./components/ErrorBoundary";
 
-type View = "feed" | "board" | "metrics" | "evolution";
+type View = "feed" | "summary" | "metrics" | "evolution";
 
 const NAV: { id: View; label: string; icon: string }[] = [
   { id: "feed", label: "Actividad", icon: "📡" },
-  { id: "board", label: "Board", icon: "🗂️" },
+  { id: "summary", label: "Resumen", icon: "🎯" },
   { id: "metrics", label: "Métricas", icon: "📊" },
   { id: "evolution", label: "Evolutivo", icon: "📈" },
 ];
@@ -90,7 +90,7 @@ export default function App() {
           <div className="flex-1 min-h-0" key={activeTabId ?? "none"}>
             <ErrorBoundary key={view} label={NAV.find((n) => n.id === view)?.label}>
               {view === "feed" && <Feed />}
-              {view === "board" && <Board />}
+              {view === "summary" && <Summary />}
               {view === "metrics" && <Metrics />}
               {view === "evolution" && <Evolution />}
             </ErrorBoundary>
