@@ -18,6 +18,8 @@ import {
 } from "../lib/tests";
 import { lastPathSegment } from "../lib/format";
 import { Section, Tile } from "../components/Kpi";
+import SprintTestingPanel from "./SprintTestingPanel";
+import ErrorBoundary from "../components/ErrorBoundary";
 import type { AzureConfig } from "../types";
 
 /** Regresiones que se comparan en la tendencia */
@@ -342,6 +344,10 @@ export default function Tests() {
             })}
           </Section>
         )}
+
+        <ErrorBoundary label="Testing del sprint">
+          <SprintTestingPanel />
+        </ErrorBoundary>
       </div>
     </div>
   );
