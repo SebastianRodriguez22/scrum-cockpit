@@ -9,15 +9,17 @@ import Summary from "./views/Summary";
 import Feed from "./views/Feed";
 import Metrics from "./views/Metrics";
 import Evolution from "./views/Evolution";
+import Tests from "./views/Tests";
 import ErrorBoundary from "./components/ErrorBoundary";
 
-type View = "feed" | "summary" | "metrics" | "evolution";
+type View = "feed" | "summary" | "metrics" | "evolution" | "tests";
 
 const NAV: { id: View; label: string; icon: string }[] = [
   { id: "feed", label: "Actividad", icon: "📡" },
   { id: "summary", label: "Resumen", icon: "🎯" },
   { id: "metrics", label: "Métricas", icon: "📊" },
   { id: "evolution", label: "Evolutivo", icon: "📈" },
+  { id: "tests", label: "Tests", icon: "🧪" },
 ];
 
 export default function App() {
@@ -93,6 +95,7 @@ export default function App() {
               {view === "summary" && <Summary />}
               {view === "metrics" && <Metrics />}
               {view === "evolution" && <Evolution />}
+              {view === "tests" && <Tests />}
             </ErrorBoundary>
           </div>
           <StatusBar />

@@ -447,3 +447,135 @@ export async function getTeamMemberNames(cfg: AzureConfig): Promise<string[]> {
     .filter((m) => m.identity?.displayName && !m.identity.isContainer)
     .map((m) => m.identity!.displayName!);
 }
+
+// --- Test Plans (sólo lectura) ------------------------------------------------
+// Planes de prueba, sus suites y los test points (caso × configuración) con el
+// resultado de la última ejecución.
+
+export interface TestPlan {
+  id: number;
+  name: string;
+  /** IterationPath del plan */
+  iteration?: string;
+  state?: string;
+}
+
+export interface TestSuite {
+  id: number;
+  name: string;
+  parentId?: number;
+}
+
+export interface TestPoint {
+  id: number;
+  suiteId: number;
+  suiteName: string;
+  testCaseId: number;
+  testCaseName: string;
+  tester?: string;
+  /** passed | failed | blocked | notApplicable | unspecified … (unspecified = sin correr) */
+  outcome: string;
+  /** Cuándo se ejecutó por última vez (ISO) */
+  runDate?: string;
+  runBy?: string;
+}
+
+/** GET paginado de las APIs de testplan (siguen el header x-ms-continuationtoken) */
+async function adoFetchAll<T>(cfg: AzureConfig, url: string): Promise<T[]> {
+  const out: T[] = [];
+  let token: string | null = null;
+  for (let page = 0; page < 50; page++) {
+    const u = token ? `${url}&continuationToken=${encodeURIComponent(token)}` : url;
+    const res = await fetch(u, {
+      headers: { Authorization: authHeader(cfg.pat), Accept: "application/json" },
+    });
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 203) throw new Error("Credenciales inválidas (revisá el PAT y sus permisos).");
+      throw new Error(`Azure DevOps respondió ${res.status}.`);
+    }
+    const data = (await res.json()) as { value?: T[] };
+    out.push(...(data.value ?? []));
+    token = res.headers.get("x-ms-continuationtoken");
+    if (!token) break;
+  }
+  return out;
+}
+
+const sleepMs = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Azure a veces responde un error interno (TF400898) al pedir test points: reintentar */
+async function withRetry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (i >= tries - 1) throw e;
+      await sleepMs(800 * (i + 1));
+    }
+  }
+}
+
+export async function getTestPlans(cfg: AzureConfig): Promise<TestPlan[]> {
+  const raw = await adoFetchAll<{ id: number; name: string; iteration?: string; state?: string }>(
+    cfg,
+    `${projectUrl(cfg)}/_apis/testplan/plans?api-version=${API_VERSION}`,
+  );
+  return raw.map((p) => ({ id: p.id, name: p.name, iteration: p.iteration, state: p.state }));
+}
+
+export async function getTestSuites(cfg: AzureConfig, planId: number): Promise<TestSuite[]> {
+  const raw = await adoFetchAll<{ id: number; name: string; parentSuite?: { id: number } }>(
+    cfg,
+    `${projectUrl(cfg)}/_apis/testplan/Plans/${planId}/suites?api-version=${API_VERSION}`,
+  );
+  return raw.map((s) => ({ id: s.id, name: s.name, parentId: s.parentSuite?.id }));
+}
+
+interface RawTestPoint {
+  id: number;
+  testCaseReference?: { id: number; name?: string };
+  tester?: { displayName?: string };
+  results?: {
+    outcome?: string;
+    lastResultDetails?: { dateCompleted?: string; runBy?: { displayName?: string } };
+  };
+}
+
+export async function getTestPoints(cfg: AzureConfig, planId: number, suite: TestSuite): Promise<TestPoint[]> {
+  const raw = await withRetry(() =>
+    adoFetchAll<RawTestPoint>(
+      cfg,
+      `${projectUrl(cfg)}/_apis/testplan/Plans/${planId}/Suites/${suite.id}/TestPoint?api-version=${API_VERSION}`,
+    ),
+  );
+  return raw.map((p) => {
+    const run = p.results?.lastResultDetails;
+    const date = run?.dateCompleted;
+    return {
+      id: p.id,
+      suiteId: suite.id,
+      suiteName: suite.name,
+      testCaseId: p.testCaseReference?.id ?? 0,
+      testCaseName: p.testCaseReference?.name ?? "",
+      tester: p.tester?.displayName,
+      outcome: p.results?.outcome ?? "unspecified",
+      // Azure pone 0001-01-01 cuando nunca se ejecutó
+      runDate: date && !date.startsWith("0001") ? date : undefined,
+      runBy: run?.runBy?.displayName,
+    };
+  });
+}
+
+/** Todos los test points de un plan (suite por suite, hasta 4 a la vez) */
+export async function getPlanPoints(cfg: AzureConfig, planId: number): Promise<{ suites: TestSuite[]; points: TestPoint[] }> {
+  const suites = await getTestSuites(cfg, planId);
+  const points: TestPoint[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < suites.length) {
+      const s = suites[next++];
+      points.push(...(await getTestPoints(cfg, planId, s)));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, suites.length) }, worker));
+  return { suites, points };
+}
