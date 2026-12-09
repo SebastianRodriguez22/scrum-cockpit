@@ -131,7 +131,8 @@ export default function Tests() {
   const counts = useMemo(() => (current ? countPoints(current.points) : null), [current]);
   const suites = useMemo(() => (current ? bySuite(current.points, current.suites) : []), [current]);
   const testers = useMemo(() => (current ? byTester(current.points) : []), [current]);
-  const runners = useMemo(() => (current ? byRunner(current.points) : []), [current]);
+  // Cuántos casos completó cada uno (cargó el último resultado), aunque fueran de otro
+  const ranBy = useMemo(() => new Map(current ? byRunner(current.points).map((r) => [r.name, r.executed]) : []), [current]);
   const listed = useMemo(
     () => (current && showList ? current.points.filter((p) => outcomeGroup(p.outcome) === showList) : []),
     [current, showList],
@@ -296,7 +297,7 @@ export default function Tests() {
                           <span className="text-slate-100 font-semibold tabular-nums">{pct(t.share)}</span>
                           <span className="text-slate-500">
                             {" "}
-                            · {t.counts.total} casos · {executed(t.counts)} ejecutados
+                            · {t.counts.total} asignados · {ranBy.get(t.name) ?? 0} ejecutó
                           </span>
                         </span>
                       </div>
@@ -311,10 +312,11 @@ export default function Tests() {
                     ! {crowded.name} concentra el {pct(crowded.share)} de los casos
                   </p>
                 )}
+                <p className="mt-3 text-[11px] text-slate-500">
+                  Ejecutó: casos cuyo último resultado cargó esa persona, aunque estuvieran asignados a otro.
+                </p>
               </div>
             </div>
-
-            {runners.some((r) => r.executed > 0) && <RunnersCard rows={runners} />}
           </>
         )}
 
@@ -399,40 +401,6 @@ function Legend() {
           {s.label}
         </span>
       ))}
-    </div>
-  );
-}
-
-/** Quién completó los casos del plan, contra lo que tenía asignado */
-function RunnersCard({ rows }: { rows: ReturnType<typeof byRunner> }) {
-  return (
-    <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-      <h3 className="text-sm font-semibold text-slate-300 mb-3">Quién ejecutó</h3>
-      <div className="grid grid-cols-[10rem_1fr_5rem_5rem] gap-x-3 gap-y-2 items-center text-xs">
-        <span className="text-slate-500">Persona</span>
-        <span className="text-slate-500">Parte de lo ejecutado</span>
-        <span className="text-slate-500 text-right">Asignados</span>
-        <span className="text-slate-500 text-right">Ejecutó</span>
-        {rows.map((r) => (
-          <div key={r.name} className="contents">
-            <span className="text-slate-300 truncate" title={r.name}>
-              {r.name}
-            </span>
-            <div className="flex items-center gap-2">
-              <div className="h-2 flex-1 rounded bg-slate-800 overflow-hidden">
-                <div className="h-full bg-sky-400/80" style={{ width: `${r.share * 100}%` }} />
-              </div>
-              <span className="w-10 text-right text-slate-100 tabular-nums">{r.executed ? pct(r.share) : "—"}</span>
-            </div>
-            <span className="text-right text-slate-400 tabular-nums">{r.assigned || "—"}</span>
-            <span className="text-right text-slate-100 tabular-nums">{r.executed || "—"}</span>
-          </div>
-        ))}
-      </div>
-      <p className="mt-3 text-[11px] text-slate-500">
-        Ejecutó: casos cuyo último resultado (pasado, fallado, bloqueado…) cargó esa persona, aunque estuvieran asignados a
-        otro.
-      </p>
     </div>
   );
 }

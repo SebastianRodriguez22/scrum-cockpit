@@ -293,13 +293,13 @@ export default function Summary() {
           <Tile
             label="Carga vs. esperable"
             value={load == null ? "—" : pct(load)}
-            tone={load == null ? "neutral" : lowerIsBetter(load * 100, 110, 125)}
+            tone={load == null ? "neutral" : lowerIsBetter(Math.round(load * 100), 100, 125)}
             context={
               row && target
                 ? `${fmt(row.scope)} pts cargados, se esperan ${fmt(target)}${row.expected == null ? " (promedio, sin Capacity)" : ""}`
                 : "sin sprints cerrados para comparar"
             }
-            help="Lo esperable sale del ritmo de los últimos sprints por la capacidad de este sprint. Verde hasta 110 %, ámbar hasta 125 %, rojo arriba."
+            help="Lo esperable sale del ritmo de los últimos sprints por la capacidad de este sprint. Verde hasta 100 %, ámbar hasta 125 %, rojo arriba."
           />
           <Tile
             label="Cumplimiento sprint anterior"

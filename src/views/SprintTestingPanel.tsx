@@ -1,5 +1,5 @@
 // Testing del sprint: quién tomó cada US / Bug para probar, quién lo aprobó,
-// devoluciones, verificación post-merge y tiempo en Testing (ver lib/testing.ts).
+// devoluciones, fallas después del merge y tiempo en Testing (ver lib/testing.ts).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { resolveConfig, useStore } from "../store/useStore";
@@ -11,7 +11,7 @@ import { phaseOf } from "../lib/velocity";
 import { fetchUpdates } from "../lib/leadTime";
 import { isFlowItem } from "../lib/kpis";
 import { lastPathSegment } from "../lib/format";
-import { summarizeTesters, trackTesting, type TestingTrack } from "../lib/testing";
+import { summarizeTesters, trackTesting } from "../lib/testing";
 import { Section, Tile } from "../components/Kpi";
 import { ItemRow } from "./Metrics";
 
@@ -212,12 +212,11 @@ export default function SprintTestingPanel() {
                   cerrar ✕
                 </button>
               </div>
-              <div className="grid grid-cols-[1fr_7rem_7rem_5rem_8rem_5rem] gap-x-3 px-2 pb-1 text-[11px] text-slate-500">
+              <div className="grid grid-cols-[1fr_7rem_7rem_5rem_5rem] gap-x-3 px-2 pb-1 text-[11px] text-slate-500">
                 <span>Item</span>
                 <span>Tomó</span>
                 <span>Aprobó</span>
                 <span className="text-right">Devoluc.</span>
-                <span>Post-merge</span>
                 <span className="text-right">En Testing</span>
               </div>
               <ul className="space-y-0.5">
@@ -225,7 +224,7 @@ export default function SprintTestingPanel() {
                   <li key={item.id}>
                     <button
                       onClick={() => openItem(item.id)}
-                      className="w-full grid grid-cols-[1fr_7rem_7rem_5rem_8rem_5rem] gap-x-3 items-center text-left rounded-lg px-2 py-1 text-xs hover:bg-slate-800"
+                      className="w-full grid grid-cols-[1fr_7rem_7rem_5rem_5rem] gap-x-3 items-center text-left rounded-lg px-2 py-1 text-xs hover:bg-slate-800"
                     >
                       <div className="min-w-0">
                         <ItemRow item={item} />
@@ -239,7 +238,6 @@ export default function SprintTestingPanel() {
                       <span className={`text-right tabular-nums ${t.returns.length ? "text-amber-300" : "text-slate-500"}`}>
                         {t.returns.length || "—"}
                       </span>
-                      <PostMergeCell t={t} />
                       <span className="text-right text-slate-400 tabular-nums">
                         {fmtDays(t.testingDays)}
                         {t.inTestingNow ? " ●" : ""}
@@ -253,15 +251,14 @@ export default function SprintTestingPanel() {
 
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
             <h3 className="text-sm font-semibold text-slate-300 mb-3">Por tester</h3>
-            <div className="grid grid-cols-[10rem_1fr_4rem_5rem_5rem_5rem_6rem] gap-x-3 gap-y-2 items-center text-xs">
+            <div className="grid grid-cols-[10rem_1fr_4rem_5rem_5rem_6rem] gap-x-3 gap-y-2 items-center text-xs">
               <span className="text-slate-500">Persona</span>
               <span className="text-slate-500">Distribución de lo tomado</span>
               <span className="text-slate-500 text-right">Tomó</span>
               <span className="text-slate-500 text-right">Aprobó</span>
               <span className="text-slate-500 text-right">Devolvió</span>
-              <span className="text-slate-500 text-right">Post-merge</span>
               <span className="text-slate-500 text-right">Mediana Testing</span>
-              {testers.map((r) => (
+              {testers.filter((r) => r.taken + r.approved + r.returns > 0).map((r) => (
                 <TesterRow key={r.name} r={r} />
               ))}
             </div>
@@ -273,8 +270,7 @@ export default function SprintTestingPanel() {
             <p className="mt-3 text-[11px] text-slate-500">
               Tomó: quien lo pasó de Ready for test a Testing (si entró a Testing desde otro estado, quien lo sacó de
               Testing). Aprobó: quien lo pasó a To merge desde Testing o Ready for test, o de Testing directo a Merge.
-              Devolvió: de Testing a desarrollo antes del merge. Post-merge: quien lo volvió a probar después de Merge
-              (Merge → Testing; cerrarlo directo de Merge a Closed no cuenta).
+              Devolvió: de Testing a desarrollo antes del merge.
             </p>
           </div>
         </>
@@ -298,23 +294,7 @@ function TesterRow({ r }: { r: ReturnType<typeof summarizeTesters>[number] }) {
       <span className="text-right tabular-nums text-slate-200">{r.taken || "—"}</span>
       <span className="text-right tabular-nums text-slate-300">{r.approved || "—"}</span>
       <span className={`text-right tabular-nums ${r.returns ? "text-amber-300" : "text-slate-500"}`}>{r.returns || "—"}</span>
-      <span className="text-right tabular-nums text-slate-300">{r.postMerge || "—"}</span>
       <span className="text-right tabular-nums text-slate-400">{r.medianDays != null ? fmtDays(r.medianDays) : "—"}</span>
     </>
-  );
-}
-
-function PostMergeCell({ t }: { t: TestingTrack }) {
-  if (!t.postMerge) return <span className="text-slate-500">—</span>;
-  const res =
-    t.postMerge.result === "closed"
-      ? { txt: "pasó", cls: "text-emerald-300" }
-      : t.postMerge.result === "failed"
-        ? { txt: "falló", cls: "text-rose-300" }
-        : { txt: "en curso", cls: "text-slate-400" };
-  return (
-    <span className="truncate">
-      <span className="text-slate-300">{first(t.postMerge.by)}</span> <span className={res.cls}>{res.txt}</span>
-    </span>
   );
 }
