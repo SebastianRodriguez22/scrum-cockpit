@@ -272,8 +272,9 @@ export default function SprintTestingPanel() {
             )}
             <p className="mt-3 text-[11px] text-slate-500">
               Tomó: quien lo pasó de Ready for test a Testing (si entró a Testing desde otro estado, quien lo sacó de
-              Testing). Aprobó: quien lo pasó a To merge. Devolvió: de Testing a desarrollo antes del merge. Post-merge:
-              quien lo volvió a probar después de Merge.
+              Testing). Aprobó: quien lo pasó a To merge desde Testing o Ready for test, o de Testing directo a Merge.
+              Devolvió: de Testing a desarrollo antes del merge. Post-merge: quien lo volvió a probar después de Merge
+              (Merge → Testing; cerrarlo directo de Merge a Closed no cuenta).
             </p>
           </div>
         </>

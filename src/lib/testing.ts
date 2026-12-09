@@ -5,11 +5,14 @@
 // - Tomó: el primero que lo pasó de Ready for test a Testing antes del merge.
 //   Si entró a Testing desde otro estado (p. ej. el desarrollador lo pasó de
 //   Active a Testing), cuenta quien lo sacó de Testing (quien lo probó).
-// - Aprobó: el último que lo pasó de Testing a To merge.
+//   Si nunca pasó por Testing y alguien lo pasó de Ready for test a To merge, ese.
+// - Aprobó: el último que lo pasó a To merge desde Testing o desde Ready for test
+//   (segunda vuelta después de una devolución), o de Testing directo a Merge.
 // - Devolución: antes del merge, de Testing a Active / Bug fixing / New /
 //   In Progress / Devuelto. Testing → Ready for test no es devolución (lo soltó).
-// - Verificación post-merge: Testing después de haber llegado a Merge. Si
-//   después vuelve a desarrollo, es una falla post-merge.
+// - Verificación post-merge: Testing después de haber llegado a Merge. Cerrarlo
+//   directo de Merge a Closed no cuenta (es el cierre de la versión, no una prueba).
+//   Si después vuelve a desarrollo, es una falla post-merge.
 // - Sin prueba previa: llegó a Merge sin haber pasado antes por Testing ni por
 //   To merge.
 // - Días en Testing: suma de todos los tramos en Testing (antes y después del merge).
@@ -20,6 +23,7 @@ const norm = (s: unknown) => (typeof s === "string" ? s.trim().toLowerCase() : "
 const TESTING = "testing";
 const TO_MERGE = "to merge";
 const MERGE = "merge";
+const READY_FOR_TEST = "ready for test";
 /** Estados de desarrollo: volver a uno de estos desde Testing es una devolución */
 export const DEV_STATES = new Set(["active", "bug fixing", "new", "in progress", "devuelto"]);
 
@@ -106,14 +110,14 @@ export function trackTesting(updates: WorkItemUpdate[], createdDate: string, now
       } else {
         testedBeforeMerge = true;
         if (!t.takenBy) {
-          if (s.from === "ready for test") {
+          if (s.from === READY_FOR_TEST) {
             t.takenBy = s.by;
             t.takenAt = s.at;
           } else pendingTake = s.at;
         }
       }
     } else if (s.from === TESTING) {
-      if (s.to === TO_MERGE) {
+      if (s.to === TO_MERGE || (s.to === MERGE && !merged)) {
         t.approvedBy = s.by;
         t.approvedAt = s.at;
         testedBeforeMerge = true;
@@ -124,8 +128,18 @@ export function trackTesting(updates: WorkItemUpdate[], createdDate: string, now
         t.postMerge.result = "closed";
       }
     }
-    // Aprobado sin pasar por el estado Testing (Ready for test → To merge)
-    if (s.to === TO_MERGE && s.from !== TESTING && !merged) testedBeforeMerge = true;
+    // Aprobado sin pasar por el estado Testing (Ready for test → To merge),
+    // típico de la segunda vuelta después de una devolución
+    if (s.to === TO_MERGE && s.from === READY_FOR_TEST && !merged) {
+      t.approvedBy = s.by;
+      t.approvedAt = s.at;
+      testedBeforeMerge = true;
+      // Lo probó sin moverlo a Testing: también es quien lo tomó
+      if (!t.takenBy && pendingTake == null) {
+        t.takenBy = s.by;
+        t.takenAt = s.at;
+      }
+    } else if (s.to === TO_MERGE && s.from !== TESTING && !merged) testedBeforeMerge = true;
     if (s.to === MERGE && !merged) {
       merged = true;
       if (!testedBeforeMerge) t.mergedWithoutTest = true;

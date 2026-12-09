@@ -352,7 +352,7 @@ export default function Summary() {
             label="Estancados"
             value={stale == null ? loadingText : fmt(stale.length)}
             tone={stale == null ? "neutral" : stale.length > 0 ? "bad" : "good"}
-            context={`en curso, más de ${STALE_DAYS} días hábiles sin cambiar de estado`}
+            context={`en curso, más de ${STALE_DAYS} días hábiles sin cambiar de estado (sin bugs devueltos)`}
             help={stale?.length ? "Click para ver cuáles son" : undefined}
             active={showStale}
             onClick={stale?.length ? () => setShowStale((v) => !v) : undefined}

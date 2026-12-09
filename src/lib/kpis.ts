@@ -69,7 +69,13 @@ export function lastStateChangeMs(updates: WorkItemUpdate[], createdDate: string
   return new Date(last).getTime();
 }
 
-/** Items en curso que llevan más de `limit` días hábiles sin cambiar de estado */
+/** Bugs devueltos: esperan a que alguien los retome, no cuentan como estancados */
+const isReturnedBug = (it: WorkItem) => norm(it.type) === "bug" && norm(it.state) === "devuelto";
+
+/**
+ * Items en curso que llevan más de `limit` días hábiles sin cambiar de estado.
+ * No incluye los bugs en Devuelto.
+ */
 export function staleItems(
   items: WorkItem[],
   updates: Map<number, WorkItemUpdate[]>,
@@ -77,7 +83,7 @@ export function staleItems(
 ): { item: WorkItem; days: number }[] {
   const out: { item: WorkItem; days: number }[] = [];
   for (const it of items) {
-    if (!isInProgress(it)) continue;
+    if (!isInProgress(it) || isReturnedBug(it)) continue;
     const ups = updates.get(it.id);
     if (!ups) continue;
     const days = workingDaysSince(lastStateChangeMs(ups, it.createdDate), opts.now, opts.daysOff);

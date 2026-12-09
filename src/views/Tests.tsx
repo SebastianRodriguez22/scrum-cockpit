@@ -19,6 +19,8 @@ import {
 import { lastPathSegment } from "../lib/format";
 import { Section, Tile } from "../components/Kpi";
 import SprintTestingPanel from "./SprintTestingPanel";
+import VersionClosePanel from "./VersionClosePanel";
+import { versionOf } from "../lib/versionClose";
 import ErrorBoundary from "../components/ErrorBoundary";
 import type { AzureConfig } from "../types";
 
@@ -143,6 +145,7 @@ export default function Tests() {
   if (!plan) return <p className="p-6 text-sm text-slate-500">No hay planes de REGRESION ni de TESTS Iteración en el proyecto.</p>;
 
   const loading = loadingIds.has(plan.id);
+  const planVersion = versionOf(plan.name) ?? versionOf(plan.iteration ? lastPathSegment(plan.iteration) : undefined);
   const runSince = current ? firstRunDay(current.points) : null;
   const exec = counts ? executed(counts) : 0;
   const crowded = testers.find((t) => t.name !== "Sin asignar" && t.share > SHARE_WARN);
@@ -325,7 +328,7 @@ export default function Tests() {
                   key={p.id}
                   label={p.name.replace(/^\s*regresi[oó]n\s*/i, "")}
                   value={!c ? "…" : ex ? pct(c.passed / ex) : "—"}
-                  tone={!c || !ex ? "neutral" : c.failed > 0 ? "bad" : c.blocked > 0 ? "warn" : "good"}
+                  tone={!c || !ex ? "neutral" : trendTone(c.passed / ex)}
                   context={
                     !c
                       ? "leyendo…"
@@ -345,12 +348,24 @@ export default function Tests() {
           </Section>
         )}
 
+        {planVersion && (
+          <ErrorBoundary label="Cierre de la versión">
+            <VersionClosePanel version={planVersion} />
+          </ErrorBoundary>
+        )}
+
         <ErrorBoundary label="Testing del sprint">
           <SprintTestingPanel />
         </ErrorBoundary>
       </div>
     </div>
   );
+}
+
+/** Tendencia: 97 % o más verde, 95–96 % ámbar, menos de 95 % rojo (sobre el % que se muestra, redondeado) */
+function trendTone(passedShare: number): "good" | "warn" | "bad" {
+  const p = Math.round(passedShare * 100);
+  return p >= 97 ? "good" : p >= 95 ? "warn" : "bad";
 }
 
 const SEGMENTS: { key: keyof Counts; cls: string; label: string }[] = [
