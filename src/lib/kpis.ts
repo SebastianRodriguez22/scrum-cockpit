@@ -2,7 +2,7 @@
 // items del store y el historial de cambios de cada item.
 import type { WorkItemUpdate } from "./azureDevOps";
 import { stateAt, workingDays } from "./burndown";
-import { stateTimeline, updateDate } from "./leadTime";
+import { isCommitmentField, stateTimeline, updateDate } from "./leadTime";
 import { cutoffEndMs } from "./unplanned";
 import { DONE_STATES, isDone } from "./workItemStatus";
 import type { WorkItem } from "../types";
@@ -121,6 +121,48 @@ export function iterationAt(updates: WorkItemUpdate[], item: WorkItem, ms: numbe
 }
 
 /**
+ * Compromiso que tenía el item en un momento (ms), según su historial. Si el
+ * historial no registra el campo, se asume el Compromiso actual.
+ */
+export function commitmentAt(updates: WorkItemUpdate[], item: WorkItem, ms: number): string | null {
+  let value: string | null = null;
+  let seen = false;
+  for (const u of [...updates].sort((a, b) => a.rev - b.rev)) {
+    const key = Object.keys(u.fields ?? {}).find(isCommitmentField);
+    if (!key) continue;
+    const f = u.fields![key];
+    const date = u.rev === 1 ? item.createdDate : updateDate(u);
+    if (!date) continue;
+    if (new Date(date).getTime() > ms) {
+      // Antes del primer cambio registrado tenía el valor anterior
+      if (!seen) value = typeof f.oldValue === "string" ? f.oldValue : null;
+      seen = true;
+      break;
+    }
+    seen = true;
+    value = typeof f.newValue === "string" ? f.newValue : null;
+  }
+  return seen ? value : item.commitment ?? null;
+}
+
+/** ¿Era Mandatorio en ese momento? */
+export const wasMandatory = (updates: WorkItemUpdate[], item: WorkItem, ms: number) =>
+  norm(commitmentAt(updates, item, ms)) === "mandatorio";
+
+/** Un item del cumplimiento: cómo estaba al final del sprint */
+export interface FulfillmentItem {
+  item: WorkItem;
+  value: number;
+  delivered: boolean;
+  /** Estado al final del sprint */
+  stateAtFinish: string | null;
+  /** Sprint en el que estaba al final del sprint */
+  pathAtFinish: string | null;
+  /** true si al final estaba en un sprint posterior (arrastrado) */
+  carried: boolean;
+}
+
+/**
  * Cumplimiento de un sprint ya cerrado: de lo que estaba en el sprint al cierre
  * de la planning (aunque después se haya movido a otro), cuánto quedó completo
  * al terminar el sprint. `candidates` tiene que incluir los items que hoy
@@ -133,26 +175,51 @@ export function sprintFulfillment(opts: {
   cutoffDay: string;
   finishDay: string;
   valueOf: (it: WorkItem) => number;
-}): { committed: number; delivered: number; items: number } {
+  /** Filtro a la fecha de la planning (p. ej. que fuera Mandatorio entonces) */
+  includeAt?: (updates: WorkItemUpdate[], item: WorkItem, ms: number) => boolean;
+  /**
+   * ¿Es un sprint posterior a este? Lo completo que al final del sprint está
+   * en otro sprint cuenta sólo si NO es posterior (p. ej. se movió a uno
+   * anterior y se terminó igual). Sin esto, sólo cuenta si sigue en el sprint.
+   */
+  isLater?: (path: string) => boolean;
+}): { committed: number; delivered: number; items: number; detail: FulfillmentItem[] } {
   const atPlanning = cutoffEndMs(opts.cutoffDay);
   const atFinish = cutoffEndMs(opts.finishDay);
   let committed = 0;
   let delivered = 0;
   let items = 0;
+  const detail: FulfillmentItem[] = [];
   for (const it of opts.candidates) {
     const ups = opts.updates.get(it.id);
     if (!ups) continue;
     if (!samePath(iterationAt(ups, it, atPlanning), opts.sprintPath)) continue;
+    if (opts.includeAt && !opts.includeAt(ups, it, atPlanning)) continue;
     const v = opts.valueOf(it);
     committed += v;
     items++;
-    // Completo al final del sprint y todavía en ese sprint (si se movió antes de
-    // completarse, se completó en otro)
+    // Completo al final del sprint y todavía en ese sprint, o movido a uno que
+    // no es posterior (si pasó al siguiente, es arrastre y se completó allá)
     const state = stateAt(ups, it.createdDate, atFinish);
-    if (state != null && DONE_STATES.has(norm(state)) && samePath(iterationAt(ups, it, atFinish), opts.sprintPath))
-      delivered += v;
+    const pathAtFinish = iterationAt(ups, it, atFinish);
+    const stayed =
+      samePath(pathAtFinish, opts.sprintPath) ||
+      (opts.isLater != null && typeof pathAtFinish === "string" && !opts.isLater(pathAtFinish));
+    const ok = state != null && DONE_STATES.has(norm(state)) && stayed;
+    if (ok) delivered += v;
+    detail.push({
+      item: it,
+      value: v,
+      delivered: ok,
+      stateAtFinish: state,
+      pathAtFinish: typeof pathAtFinish === "string" ? pathAtFinish : null,
+      carried:
+        typeof pathAtFinish === "string" &&
+        !samePath(pathAtFinish, opts.sprintPath) &&
+        (opts.isLater ? opts.isLater(pathAtFinish) : true),
+    });
   }
-  return { committed, delivered, items };
+  return { committed, delivered, items, detail };
 }
 
 /** ¿El estado es de trabajo arrancado y sin terminar? (Active, Bug fixing, Block…) */

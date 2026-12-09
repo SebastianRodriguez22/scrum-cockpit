@@ -21,6 +21,7 @@ import { isDone, isUserStory } from "../lib/workItemStatus";
 import { lastPathSegment } from "../lib/format";
 import { ItemRow } from "./Metrics";
 import { PersonLoadPanel } from "./PersonLoadPanel";
+import { FulfillmentDetail } from "./FulfillmentDetail";
 import { buildPersonLoad } from "../lib/personLoad";
 import { Section, Tile } from "../components/Kpi";
 import {
@@ -33,6 +34,7 @@ import {
   sprintFulfillment,
   sprintProgress,
   staleItems,
+  wasMandatory,
   type Tone,
 } from "../lib/kpis";
 
@@ -56,6 +58,7 @@ export default function Summary() {
   const datesOf = useSprintDates();
   const [picked, setPicked] = useState<string | null>(null);
   const [showStale, setShowStale] = useState(false);
+  const [showFulfill, setShowFulfill] = useState(false);
   const now = Date.now();
 
   // Sprints con fechas, del más nuevo al más viejo
@@ -122,15 +125,21 @@ export default function Summary() {
   );
 
   // Items cuyo historial hace falta: US y Bugs del sprint y del anterior, más
-  // lo Mandatorio que hoy está en sprints posteriores al anterior (lo
-  // arrastrado, para el cumplimiento).
+  // lo que tiene Compromiso y hoy está en sprints posteriores al anterior (lo
+  // arrastrado, para el cumplimiento) o en el sprint previo al anterior (lo
+  // que se terminó y se movió para atrás). Con cualquier Compromiso: lo que cuenta
+  // es el que tenía en la planning, que puede no ser el de hoy.
   const needed = useMemo(() => {
     if (!sprint) return [];
     const m = new Map<number, WorkItem>();
+    const hasCommitment = (it: WorkItem) => !!it.commitment?.trim();
     for (const it of sprint.items) if (isFlowItem(it)) m.set(it.id, it);
     if (prev) {
-      for (const it of prev.items) if (isFlowItem(it) || isMandatory(it)) m.set(it.id, it);
-      for (const s of sprints) if (s.start > prev.start) for (const it of s.items) if (isMandatory(it)) m.set(it.id, it);
+      for (const it of prev.items) if (isFlowItem(it) || hasCommitment(it)) m.set(it.id, it);
+      for (const s of sprints) if (s.start > prev.start) for (const it of s.items) if (hasCommitment(it)) m.set(it.id, it);
+      // Lo que se terminó y se movió a un sprint anterior (también cuenta)
+      const before = sprints.find((s) => s.start < prev.start);
+      if (before) for (const it of before.items) if (hasCommitment(it)) m.set(it.id, it);
     }
     return [...m.values()];
   }, [sprint, prev, sprints]);
@@ -190,7 +199,13 @@ export default function Summary() {
   const fulfillment =
     prev && historyReady
       ? sprintFulfillment({
-          candidates: needed.filter(isMandatory),
+          candidates: needed,
+          includeAt: wasMandatory,
+          // Posterior = empieza después; uno desconocido (sin fechas) se toma como posterior
+          isLater: (path) => {
+            const other = sprints.find((s) => s.path.toLowerCase() === path.toLowerCase());
+            return !other || other.start > prev.start;
+          },
           updates,
           sprintPath: prev.path,
           cutoffDay: cutoffs[prev.path] ?? defaultCutoff(prev.start),
@@ -331,7 +346,9 @@ export default function Summary() {
                   ? `${fmt(fulfillment.delivered)} de ${fmt(fulfillment.committed)} pts comprometidos · ${prev.label}`
                   : prev.label
             }
-            help="De lo que había en el sprint anterior al cierre de su planning (aunque después se haya arrastrado), cuánto quedó completo al terminar. Verde desde 85 %, ámbar desde 70 %."
+            help="De lo que era Mandatorio y estaba en el sprint anterior al cierre de su planning (aunque después se haya arrastrado o cambiado de Compromiso), cuánto quedó completo al terminar. Verde desde 85 %, ámbar desde 70 %. Click para ver el detalle."
+            active={showFulfill}
+            onClick={fulfillment?.detail.length ? () => setShowFulfill((v) => !v) : undefined}
           />
           <Tile
             label="Velocidad promedio"
@@ -358,6 +375,15 @@ export default function Summary() {
             help="Puntos completados por día-persona disponible en los últimos sprints cerrados (descuenta feriados y ausencias cargados en Capacity)."
           />
         </Section>
+
+        {showFulfill && fulfillment && prev && (
+          <FulfillmentDetail
+            sprintLabel={prev.label}
+            detail={fulfillment.detail}
+            onOpen={openItem}
+            onClose={() => setShowFulfill(false)}
+          />
+        )}
 
         {personLoad ? (
           <PersonLoadPanel rows={personLoad.rows} reference={loadRefLabel} onOpen={openItem} />

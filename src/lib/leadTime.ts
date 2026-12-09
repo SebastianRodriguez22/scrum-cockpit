@@ -99,6 +99,8 @@ interface CachedUpdates {
   updates: WorkItemUpdate[];
   /** Cuándo se guardó (ms), para limpiar lo viejo del disco */
   savedAt: number;
+  /** Versión del recorte (CACHE_VERSION); otra versión se vuelve a pedir */
+  v?: number;
 }
 const updatesCache = new Map<string, CachedUpdates>();
 const cacheKey = (cfg: AzureConfig, id: number) =>
@@ -116,6 +118,14 @@ const DISK_FILE = "history-cache.json";
 const DISK_MAX_AGE_DAYS = 120;
 /** Campos del historial que se conservan (estado, sprint y fecha del cambio) */
 const KEPT_FIELDS = ["System.State", "System.IterationPath", "System.ChangedDate"];
+/**
+ * El Compromiso es un campo custom (p. ej. "Custom.Compromiso"): se conserva
+ * cualquier campo cuyo nombre lo contenga, para saber qué Compromiso tenía un
+ * item a la fecha de la planning.
+ */
+export const isCommitmentField = (name: string) => /compromiso/i.test(name);
+/** Sube cuando cambia lo que se conserva: lo guardado con otra versión se vuelve a pedir */
+const CACHE_VERSION = 2;
 
 let disk: Store | null = null;
 let diskReady: Promise<void> | null = null;
@@ -162,8 +172,14 @@ export function trimUpdates(updates: WorkItemUpdate[]): WorkItemUpdate[] {
   for (const u of updates) {
     const fields: NonNullable<WorkItemUpdate["fields"]> = {};
     for (const f of KEPT_FIELDS) if (u.fields?.[f]) fields[f] = u.fields[f];
+    let commitment = false;
+    for (const f of Object.keys(u.fields ?? {}))
+      if (isCommitmentField(f) && u.fields?.[f]) {
+        fields[f] = u.fields[f];
+        commitment = true;
+      }
     // Revisiones que sólo tocan otros campos no aportan nada (salvo la creación)
-    const useful = u.rev === 1 || "System.State" in fields || "System.IterationPath" in fields;
+    const useful = u.rev === 1 || commitment || "System.State" in fields || "System.IterationPath" in fields;
     if (!useful) continue;
     out.push({
       id: u.id,
@@ -191,6 +207,7 @@ export function rememberUpdates(cfg: AzureConfig, item: WorkItem, updates: WorkI
     changedDate: item.changedDate,
     updates: trimUpdates(updates),
     savedAt: Date.now(),
+    v: CACHE_VERSION,
   });
 }
 
@@ -222,7 +239,7 @@ export async function fetchUpdates(
   const pending: WorkItem[] = [];
   for (const it of items) {
     const cached = updatesCache.get(cacheKey(cfg, it.id));
-    if (cached && cached.changedDate === it.changedDate) result.set(it.id, cached.updates);
+    if (cached && cached.changedDate === it.changedDate && cached.v === CACHE_VERSION) result.set(it.id, cached.updates);
     else pending.push(it);
   }
   let done = result.size;
