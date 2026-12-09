@@ -35,7 +35,7 @@ export interface VersionClose {
   closed: number;
   /** Items por etapa */
   byStage: Record<CloseStage, WorkItem[]>;
-  /** Lo que falta cerrar del lado de QA (Ready for test, Testing, To merge), en orden */
+  /** Lo que falta cerrar (Ready for test, Testing, To merge, Merge), en el orden del flujo */
   pending: WorkItem[];
   /** De la versión pero todavía en desarrollo: no entran en la cuenta */
   notReady: WorkItem[];
@@ -56,9 +56,9 @@ export function versionClose(items: WorkItem[]): VersionClose {
     if (st) byStage[st].push(it);
     else notReady.push(it);
   }
-  const pending = [...byStage.readyForTest, ...byStage.testing, ...byStage.toMerge];
+  const pending = [...byStage.readyForTest, ...byStage.testing, ...byStage.toMerge, ...byStage.merge];
   return {
-    total: pending.length + byStage.merge.length + byStage.closed.length,
+    total: pending.length + byStage.closed.length,
     closed: byStage.closed.length,
     byStage,
     pending,

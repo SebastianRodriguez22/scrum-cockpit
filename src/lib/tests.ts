@@ -88,3 +88,37 @@ export function firstRunDay(points: TestPoint[]): string | null {
   for (const p of points) if (p.runDate && (min == null || p.runDate < min)) min = p.runDate;
   return min ? min.slice(0, 10) : null;
 }
+
+export interface RunnerRow {
+  name: string;
+  /** Casos asignados en el plan */
+  assigned: number;
+  /** Casos cuyo último resultado cargó esta persona */
+  executed: number;
+  /** Parte de lo ejecutado del plan (0..1) */
+  share: number;
+}
+
+/** Quién completó los casos del plan (quién cargó el último resultado de cada uno) */
+export function byRunner(points: TestPoint[]): RunnerRow[] {
+  const m = new Map<string, RunnerRow>();
+  const get = (name: string) => {
+    let r = m.get(name);
+    if (!r) {
+      r = { name, assigned: 0, executed: 0, share: 0 };
+      m.set(name, r);
+    }
+    return r;
+  };
+  let total = 0;
+  for (const p of points) {
+    if (p.tester?.trim()) get(p.tester.trim()).assigned++;
+    if (outcomeGroup(p.outcome) !== "notRun" && p.runBy?.trim()) {
+      get(p.runBy.trim()).executed++;
+      total++;
+    }
+  }
+  return [...m.values()]
+    .map((r) => ({ ...r, share: total ? r.executed / total : 0 }))
+    .sort((a, b) => b.executed - a.executed || b.assigned - a.assigned || a.name.localeCompare(b.name));
+}

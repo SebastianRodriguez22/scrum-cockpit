@@ -10,7 +10,7 @@ import { STAGES, versionClose, versionOf, type CloseStage } from "../lib/version
 import { Section, Tile } from "../components/Kpi";
 import { ItemRow } from "./Metrics";
 
-type ListKind = CloseStage | "pending" | "notReady" | "merging";
+type ListKind = CloseStage | "pending" | "notReady";
 
 const pct = (n: number) => `${Math.round(n * 100)} %`;
 const first = (name?: string) => name?.split(" ")[0] ?? "—";
@@ -72,25 +72,21 @@ export default function VersionClosePanel({ version }: { version: string }) {
       ? vc.pending
       : list === "notReady"
         ? vc.notReady
-        : list === "merging"
-          ? [...vc.byStage.toMerge, ...vc.byStage.merge]
-          : list
-            ? vc.byStage[list]
-            : [];
+        : list
+          ? vc.byStage[list]
+          : [];
   const listTitle =
     list === "pending"
       ? "Falta cerrar"
       : list === "notReady"
         ? "Todavía en desarrollo (no cuentan)"
-        : list === "merging"
-          ? "Por mergear / en Merge"
-          : STAGES.find((s) => s.key === list)?.label ?? "";
+        : STAGES.find((s) => s.key === list)?.label ?? "";
 
   return (
     <div className="space-y-4 border-t border-slate-800 pt-5">
       {header}
 
-      <Section title="Avance" hint={`${vc.total} US / Bugs de ${lastPathSegment(path)} llegaron a Ready for test`} cols={5}>
+      <Section title="Avance" hint={`${vc.total} US / Bugs de ${lastPathSegment(path)} llegaron a Ready for test`}>
         <Tile
           label="Cerrado"
           value={closedPct == null ? "—" : pct(closedPct)}
@@ -103,7 +99,7 @@ export default function VersionClosePanel({ version }: { version: string }) {
           label="Falta cerrar"
           value={String(pendingCount)}
           tone={pendingCount ? "warn" : "good"}
-          context={pendingCount ? "en Ready for test, Testing o To merge" : "nada pendiente de QA"}
+          context={pendingCount ? "en Ready for test, Testing, To merge o Merge" : "todo cerrado"}
           onClick={pendingCount ? () => toggle("pending") : undefined}
           active={list === "pending"}
         />
@@ -122,18 +118,6 @@ export default function VersionClosePanel({ version }: { version: string }) {
           context="probándose"
           onClick={vc.byStage.testing.length ? () => toggle("testing") : undefined}
           active={list === "testing"}
-        />
-        <Tile
-          label="Por mergear / en Merge"
-          value={String(vc.byStage.toMerge.length + vc.byStage.merge.length)}
-          tone="neutral"
-          context={`${vc.byStage.toMerge.length} To merge · ${vc.byStage.merge.length} Merge`}
-          onClick={
-            vc.byStage.toMerge.length || vc.byStage.merge.length
-              ? () => toggle("merging")
-              : undefined
-          }
-          active={list === "merging"}
         />
       </Section>
 
