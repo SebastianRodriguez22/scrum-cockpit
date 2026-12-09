@@ -20,6 +20,8 @@ import { defaultCutoff, isUnplanned, sprintEntry } from "../lib/unplanned";
 import { isDone, isUserStory } from "../lib/workItemStatus";
 import { lastPathSegment } from "../lib/format";
 import { ItemRow } from "./Metrics";
+import { PersonLoadPanel } from "./PersonLoadPanel";
+import { buildPersonLoad } from "../lib/personLoad";
 import { Section, Tile } from "../components/Kpi";
 import {
   higherIsBetter,
@@ -201,6 +203,23 @@ export default function Summary() {
   const stability =
     summary.count < 2 ? "" : summary.variability < 0.15 ? "estable" : summary.variability < 0.3 ? "moderada" : "variable";
 
+  // ── Carga por persona: ritmo de los últimos sprints cerrados anteriores ──
+  const loadRef = sprints
+    .filter((s) => s.start < sprint.start && phaseOf(s.start, s.finish, now) === "closed" && availability.has(s.path))
+    .slice(0, VELOCITY_WINDOW);
+  const personLoad = cap.ready
+    ? buildPersonLoad({
+        current: { items: sprint.items, availability: avail },
+        past: loadRef.map((s) => ({ items: s.items, availability: availability.get(s.path) })),
+      })
+    : null;
+  const loadRefLabel =
+    loadRef.length === 0
+      ? "ningún sprint cerrado"
+      : loadRef.length === 1
+        ? loadRef[0].label
+        : `${loadRef[loadRef.length - 1].label} a ${loadRef[0].label}`;
+
   // ── Flujo (US y Bugs) ──
   const flow = sprint.items.filter(isFlowItem);
   const wip = flow.filter(isInProgress);
@@ -339,6 +358,12 @@ export default function Summary() {
             help="Puntos completados por día-persona disponible en los últimos sprints cerrados (descuenta feriados y ausencias cargados en Capacity)."
           />
         </Section>
+
+        {personLoad ? (
+          <PersonLoadPanel rows={personLoad.rows} reference={loadRefLabel} onOpen={openItem} />
+        ) : (
+          <p className="text-xs text-slate-500">Carga por persona: leyendo Capacity…</p>
+        )}
 
         <Section title="Flujo del trabajo" hint="US y Bugs del sprint">
           <Tile

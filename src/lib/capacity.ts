@@ -23,6 +23,8 @@ export interface SprintAvailability {
   personDays: number;
   /** Personas con días libres en el sprint */
   peopleOff: PersonOff[];
+  /** Días disponibles de cada persona que cuenta */
+  perPerson: PersonOff[];
   /** true si hay algo cargado en Capacity (feriados, días libres u horas) */
   hasData: boolean;
 }
@@ -90,11 +92,13 @@ export function sprintAvailability(opts: {
         : unique(opts.teamMembers);
 
   const peopleOff: PersonOff[] = [];
+  const perPerson: PersonOff[] = [];
   let personDays = 0;
   for (const name of names) {
     const off = expandDays(offByName.get(name.toLowerCase()) ?? []);
     const days = [...off].filter((d) => workingSet.has(d)).length;
     if (days > 0) peopleOff.push({ name, days });
+    perPerson.push({ name, days: working.length - days });
     personDays += working.length - days;
   }
 
@@ -104,6 +108,7 @@ export function sprintAvailability(opts: {
     people: names.length,
     personDays,
     peopleOff: peopleOff.sort((a, b) => b.days - a.days),
+    perPerson,
     hasData: teamOff.size > 0 || loaded.some((m) => m.daysOff.length > 0 || m.capacityPerDay > 0),
   };
 }
