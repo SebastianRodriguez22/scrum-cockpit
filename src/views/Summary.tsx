@@ -13,7 +13,7 @@ import type { WorkItemUpdate } from "../lib/azureDevOps";
 import { useWindowedItems } from "../lib/useWindowedItems";
 import { useSprintDates } from "../lib/useSprintDates";
 import { useCapacity } from "../lib/useCapacity";
-import { sprintAvailability, teamDaysOffSet, type SprintAvailability } from "../lib/capacity";
+import { availabilityBySprint, teamDaysOffSet, type SprintAvailability } from "../lib/capacity";
 import { buildVelocity, phaseOf, type VelocitySprint } from "../lib/velocity";
 import { fetchUpdates } from "../lib/leadTime";
 import { defaultCutoff, isUnplanned, sprintEntry } from "../lib/unplanned";
@@ -91,20 +91,10 @@ export default function Summary() {
   // Capacidad (días-persona y feriados) de todos los sprints
   const paths = useMemo(() => sprints.map((s) => s.path), [sprints]);
   const cap = useCapacity(paths);
-  const availability = useMemo(() => {
-    const m = new Map<string, SprintAvailability>();
-    if (!cap.ready) return m;
-    for (const s of sprints) {
-      const a = sprintAvailability({
-        start: s.start,
-        finish: s.finish,
-        capacity: cap.byPath.get(s.path.toLowerCase()),
-        teamMembers: cap.teamMembers,
-      });
-      if (a.people > 0) m.set(s.path, a);
-    }
-    return m;
-  }, [sprints, cap.ready, cap.byPath, cap.teamMembers]);
+  const availability = useMemo(
+    () => (cap.ready ? availabilityBySprint(sprints, cap.byPath, cap.teamMembers) : new Map<string, SprintAvailability>()),
+    [sprints, cap.ready, cap.byPath, cap.teamMembers],
+  );
   const daysOff = useMemo(
     () => teamDaysOffSet(sprint ? cap.byPath.get(sprint.path.toLowerCase()) : null),
     [cap.byPath, sprint],

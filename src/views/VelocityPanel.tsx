@@ -8,7 +8,7 @@ import { DEFAULT_LOOKBACK_DAYS } from "../types";
 import { useSprintDates } from "../lib/useSprintDates";
 import { buildVelocity, type VelocityRow, type VelocitySprint } from "../lib/velocity";
 import { useCapacity } from "../lib/useCapacity";
-import { sprintAvailability, type SprintAvailability } from "../lib/capacity";
+import { availabilityBySprint, type SprintAvailability } from "../lib/capacity";
 
 export interface VelocityInputSprint {
   path: string;
@@ -68,20 +68,10 @@ export default function VelocityPanel({ sprints }: { sprints: VelocityInputSprin
   // Capacidad (pestaña Capacity de Azure DevOps): días-persona por sprint
   const datedPaths = useMemo(() => dated.map((s) => s.path), [dated]);
   const cap = useCapacity(datedPaths, open);
-  const availability = useMemo(() => {
-    const m = new Map<string, SprintAvailability>();
-    if (!cap.ready) return m;
-    for (const s of dated) {
-      const a = sprintAvailability({
-        start: s.start,
-        finish: s.finish,
-        capacity: cap.byPath.get(s.path.toLowerCase()),
-        teamMembers: cap.teamMembers,
-      });
-      if (a.people > 0) m.set(s.path, a);
-    }
-    return m;
-  }, [dated, cap.ready, cap.byPath, cap.teamMembers]);
+  const availability = useMemo(
+    () => (cap.ready ? availabilityBySprint(dated, cap.byPath, cap.teamMembers) : new Map<string, SprintAvailability>()),
+    [dated, cap.ready, cap.byPath, cap.teamMembers],
+  );
 
   const { rows, summary } = useMemo(
     () =>
@@ -268,6 +258,7 @@ function describeAvailability(a: SprintAvailability | undefined): string {
   if (a.teamDaysOff) parts.push(`${a.teamDaysOff} feriado${a.teamDaysOff > 1 ? "s" : ""}`);
   if (a.peopleOff.length)
     parts.push(`días libres: ${a.peopleOff.map((p) => `${p.name.split(" ")[0]} ${p.days}`).join(", ")}`);
+  if (a.peopleFrom) parts.push(`Capacity sin cargar: personas de ${a.peopleFrom}`);
   return parts.join(" · ");
 }
 

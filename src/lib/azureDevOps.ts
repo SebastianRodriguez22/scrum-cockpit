@@ -125,13 +125,23 @@ async function adoFetch<T>(cfg: AzureConfig, url: string, init?: RequestInit): P
 }
 
 /** Extrae el displayName de un campo persona (puede venir como objeto o string) */
+/**
+ * Nombre visible de una persona. Saca el correo ("Nombre <a@b.com>") y el
+ * sufijo entre paréntesis ("Nombre (Hotmail)"): la misma persona con dos
+ * cuentas en Azure se ve y se agrupa como una sola.
+ */
 export function personName(value: unknown): string | undefined {
-  if (!value) return undefined;
-  if (typeof value === "string") return value;
-  if (typeof value === "object" && value !== null && "displayName" in value) {
-    return (value as { displayName?: string }).displayName;
-  }
-  return undefined;
+  let raw: string | undefined;
+  // Un texto sólo se toma como persona si trae correo ("Nombre <a@b.com>"):
+  // también llegan acá títulos u otros campos que no hay que recortar.
+  if (typeof value === "string") {
+    if (!/<[^<>]*@[^<>]*>\s*$/.test(value)) return value || undefined;
+    raw = value;
+  } else if (typeof value === "object" && value !== null && "displayName" in value)
+    raw = (value as { displayName?: string }).displayName;
+  if (!raw) return undefined;
+  const clean = raw.replace(/\s*<[^>]*>\s*$/, "").replace(/\s*\([^)]*\)\s*$/, "").trim();
+  return clean || raw;
 }
 
 function personEmail(value: unknown): string | undefined {

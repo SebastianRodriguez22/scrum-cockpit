@@ -27,6 +27,8 @@ export interface SprintAvailability {
   perPerson: PersonOff[];
   /** true si hay algo cargado en Capacity (feriados, días libres u horas) */
   hasData: boolean;
+  /** Sin personas en Capacity: sprint del que se tomaron las personas */
+  peopleFrom?: string;
 }
 
 const DAY_MS = 86400000;
@@ -111,4 +113,34 @@ export function sprintAvailability(opts: {
     perPerson,
     hasData: teamOff.size > 0 || loaded.some((m) => m.daysOff.length > 0 || m.capacityPerDay > 0),
   };
+}
+
+/**
+ * Disponibilidad de varios sprints. Si un sprint no tiene personas cargadas en
+ * Capacity (típico del próximo sprint antes de la planning), usa las personas
+ * del sprint anterior más cercano que sí las tiene, en vez de todo el equipo
+ * de Azure (que suele incluir a gente que no desarrolla).
+ */
+export function availabilityBySprint(
+  sprints: { path: string; label?: string; start: string; finish: string }[],
+  byPath: Map<string, SprintCapacity | null | undefined>,
+  teamMembers: string[],
+): Map<string, SprintAvailability> {
+  const m = new Map<string, SprintAvailability>();
+  let last: { names: string[]; label: string } | null = null;
+  for (const s of [...sprints].sort((a, b) => a.start.localeCompare(b.start))) {
+    const capacity = byPath.get(s.path.toLowerCase());
+    const hasPeople = (capacity?.members.length ?? 0) > 0;
+    const inherit = !hasPeople && last != null;
+    const a = sprintAvailability({
+      start: s.start,
+      finish: s.finish,
+      capacity,
+      teamMembers: inherit ? last!.names : teamMembers,
+    });
+    if (inherit) a.peopleFrom = last!.label;
+    if (hasPeople) last = { names: a.perPerson.map((p) => p.name), label: s.label ?? s.path.split("\\").pop()! };
+    if (a.people > 0) m.set(s.path, a);
+  }
+  return m;
 }
