@@ -5,6 +5,7 @@ import { useWindowedIds } from "../lib/useWindowedItems";
 import { Avatar, TypeBadge } from "../components/common";
 import { htmlToText, relativeTime, shortTime } from "../lib/format";
 import { getWorkItemComments, type WorkItemComment } from "../lib/azureDevOps";
+import { feedText } from "../lib/feedEvents";
 import FilterBar from "../components/FilterBar";
 import type { FeedEvent, FeedEventKind } from "../types";
 
@@ -50,7 +51,7 @@ export default function Feed() {
           return false;
         }
       }
-      if (q && !ev.text.toLowerCase().includes(q)) return false;
+      if (q && !feedText(ev).toLowerCase().includes(q)) return false;
       return true;
     });
   }, [feed, itemsMap, windowedIds, filters]);
@@ -139,7 +140,7 @@ function EventRow({ ev }: { ev: FeedEvent }) {
         <div className="min-w-0 flex-1">
           <p className="text-sm text-slate-100 leading-snug">
             <span className="mr-1">{KIND_ICON[ev.kind]}</span>
-            {ev.text}
+            {feedText(ev)}
           </p>
           <p className="text-xs text-slate-500 mt-1 truncate">{ev.title}</p>
         </div>

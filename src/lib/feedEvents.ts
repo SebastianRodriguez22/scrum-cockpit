@@ -110,3 +110,18 @@ export function updatesToEvents(
 
   return events;
 }
+
+/**
+ * Columnas del tablero Kanban que se muestran con otro nombre en Actividad.
+ * En el tablero Stories del equipo, "Ready" es una columna del estado Active
+ * que en el Taskboard de la sprint no existe: se muestra como "Active".
+ */
+const COLUMN_ALIAS: Record<string, string> = { Ready: "Active" };
+
+/** Texto del evento tal como se muestra (con los alias de columna aplicados) */
+export function feedText(ev: FeedEvent): string {
+  if (ev.kind !== "column") return ev.text;
+  let text = ev.text;
+  for (const [from, to] of Object.entries(COLUMN_ALIAS)) text = text.split(`"${from}"`).join(`"${to}"`);
+  return text;
+}
